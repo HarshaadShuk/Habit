@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — HabitFlow</title>
+<link rel="stylesheet" href="../css/main.css">
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">HabitFlow</div>
+    <div class="sidebar-section">Menu</div>
+    <a href="dashboard.html" class="sidebar-link active">
+      <span class="link-icon">◉</span> Dashboard
+    </a>
+    <a href="habits.html" class="sidebar-link">
+      <span class="link-icon">◈</span> My Habits
+    </a>
+    <a href="annual.html" class="sidebar-link">
+      <span class="link-icon">▦</span> Annual View
+    </a>
+    <a href="stats.html" class="sidebar-link">
+      <span class="link-icon">⚡</span> Statistics
+    </a>
+    <a href="social.html" class="sidebar-link">
+      <span class="link-icon">◎</span> Share
+    </a>
+    <div class="sidebar-bottom">
+      <div class="user-chip" onclick="window.location.href='settings.html'">
+        <div class="avatar" id="sidebar-avatar">?</div>
+        <div>
+          <div class="user-name" id="sidebar-name">Loading…</div>
+          <div class="user-email" id="sidebar-email"></div>
+        </div>
+      </div>
+      <button class="btn-ghost" style="width:100%;margin-top:10px;justify-content:center;font-size:12px" onclick="HF.logout()">
+        Sign out
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <div class="page-title" id="greeting">Good morning 👋</div>
+        <div class="page-sub" id="today-label">Loading…</div>
+      </div>
+      <button class="btn-primary" onclick="openAddHabit()">+ Add habit</button>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="label">Today's progress</div>
+        <div class="value accent" id="stat-today">0/0</div>
+        <div class="progress-bar"><div class="progress-fill" id="today-bar" style="width:0%"></div></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Best streak</div>
+        <div class="value warning" id="stat-streak">0 days</div>
+        <div class="sub" id="streak-habit">–</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">30-day rate</div>
+        <div class="value" id="stat-rate">0%</div>
+        <div class="sub">across all habits</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Total habits</div>
+        <div class="value" id="stat-habits">0</div>
+        <div class="sub">being tracked</div>
+      </div>
+    </div>
+
+    <!-- Habits list -->
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div style="font-size:15px;font-weight:600">Today's habits</div>
+      <a href="habits.html" style="font-size:13px;color:var(--accent)">Manage →</a>
+    </div>
+
+    <div class="habits-grid" id="habits-list">
+      <div style="text-align:center;padding:40px;color:var(--text-muted);font-size:14px">
+        No habits yet. Add your first one above!
+      </div>
+    </div>
+
+    <!-- Mini annual preview -->
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div style="font-size:15px;font-weight:600">This week</div>
+      <a href="annual.html" style="font-size:13px;color:var(--accent)">Full year view →</a>
+    </div>
+    <div class="heatmap-wrap" id="week-preview"></div>
+
+  </main>
+</div>
+
+<!-- Add Habit Modal -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal">
+    <div class="modal-title">Add a habit</div>
+    <div class="modal-sub">Track a new behavior you want to build.</div>
+    <div class="form-group">
+      <label class="form-label">Habit name</label>
+      <input type="text" id="new-habit-name" placeholder="e.g. Morning run, Read 30 mins…">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Emoji icon</label>
+      <input type="text" id="new-habit-icon" placeholder="🏃" maxlength="4" style="width:80px">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Color</label>
+      <div class="color-picker-row" id="color-picker"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" onclick="addHabit()">Add habit</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/auth.js"></script>
+<script>
+  if (!HF.requireAuth()) throw new Error('Not authenticated');
+
+  let selectedColor = HF.COLORS[0];
+
+  function init() {
+    const user = HF.getCurrentUser();
+
+    const initials = user.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+    document.getElementById('sidebar-avatar').textContent = initials;
+    document.getElementById('sidebar-name').textContent = user.name;
+    document.getElementById('sidebar-email').textContent = user.email;
+
+    const h = new Date().getHours();
+    const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    document.getElementById('greeting').textContent = `${greet}, ${user.name.split(' ')[0]} 👋`;
+    document.getElementById('today-label').textContent = new Date().toLocaleDateString('en-US', {weekday:'long',year:'numeric',month:'long',day:'numeric'});
+
+    renderStats(user);
+    renderHabits(user);
+    renderWeekPreview(user);
+    buildColorPicker();
+  }
+
+  function renderStats(user) {
+    const habits = user.habits || [];
+    const today = HF.todayStr();
+    let doneToday = habits.filter(h => HF.isChecked(user, h.id, today)).length;
+    const total = habits.length;
+
+    document.getElementById('stat-today').textContent = `${doneToday}/${total}`;
+    document.getElementById('today-bar').style.width = total > 0 ? ((doneToday/total)*100)+'%' : '0%';
+    document.getElementById('stat-habits').textContent = total;
+
+    let bestStreak = 0, bestHabit = '–';
+    let totalRate = 0;
+    habits.forEach(h => {
+      const s = HF.getStreak(user, h.id);
+      if (s > bestStreak) { bestStreak = s; bestHabit = h.name; }
+      totalRate += HF.getCompletionRate(user, h.id, 30);
+    });
+    document.getElementById('stat-streak').textContent = `${bestStreak} days`;
+    document.getElementById('streak-habit').textContent = bestHabit;
+    document.getElementById('stat-rate').textContent = total > 0 ? Math.round(totalRate/total)+'%' : '0%';
+  }
+
+  function renderHabits(user) {
+    const habits = user.habits || [];
+    const container = document.getElementById('habits-list');
+    const today = HF.todayStr();
+
+    if (!habits.length) {
+      container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted);font-size:14px">No habits yet. Add your first one above!</div>';
+      return;
+    }
+
+    container.innerHTML = habits.map(h => {
+      const done = HF.isChecked(user, h.id, today);
+      const streak = HF.getStreak(user, h.id);
+      const rate = HF.getCompletionRate(user, h.id, 30);
+      return `
+        <div class="habit-row" id="hrow-${h.id}">
+          <div class="habit-color-dot" style="background:${h.color}"></div>
+          <div style="font-size:20px;width:28px;text-align:center">${h.icon||'◉'}</div>
+          <div class="habit-info">
+            <div class="habit-name">${h.name}</div>
+            <div class="habit-meta">30d: ${rate}% · Streak: ${streak}d</div>
+          </div>
+          <div class="habit-streak">${streak > 0 ? '🔥 '+streak : ''}</div>
+          <div class="habit-pct">${rate}%</div>
+          <div class="habit-check-today ${done?'done':''}" id="chk-${h.id}" onclick="toggleToday('${h.id}')"></div>
+        </div>`;
+    }).join('');
+  }
+
+  function toggleToday(habitId) {
+    const today = HF.todayStr();
+    const done = HF.toggleCheck(habitId, today);
+    const el = document.getElementById('chk-'+habitId);
+    if (done) { el.classList.add('done'); HF.showToast('Habit checked!', 'success'); }
+    else el.classList.remove('done');
+    const user = HF.getCurrentUser();
+    renderStats(user);
+    renderWeekPreview(user);
+  }
+
+  function renderWeekPreview(user) {
+    const habits = user.habits || [];
+    const container = document.getElementById('week-preview');
+    if (!habits.length) { container.innerHTML = '<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:20px">Add habits to see your weekly view.</div>'; return; }
+
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate()-i);
+      days.push({ date: d, str: HF.dateStr(d) });
+    }
+
+    const total = habits.length;
+    container.innerHTML = `
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:12px">
+        ${days.map(({date,str}) => {
+          const done = habits.filter(h=>HF.isChecked(user,h.id,str)).length;
+          const pct = total>0?done/total:0;
+          const isToday = str===HF.todayStr();
+          const label = date.toLocaleDateString('en-US',{weekday:'short'});
+          return `<div style="flex:1;text-align:center">
+            <div style="font-size:10px;color:var(--text-muted);margin-bottom:6px">${label}</div>
+            <div style="height:48px;border-radius:6px;background:${pct>=1?'var(--accent)':pct>=0.5?'#5dcaa560':pct>0?'#5dcaa520':'var(--bg-elevated)'};border:${isToday?'1px solid var(--accent)':'1px solid transparent'};display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px">
+              <span style="font-size:10px;color:${pct>=1?'#0a1a14':'var(--text-muted)'}">${done}/${total}</span>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function buildColorPicker() {
+    const el = document.getElementById('color-picker');
+    el.innerHTML = HF.COLORS.map(c =>
+      `<div class="color-swatch${c===selectedColor?' selected':''}" style="background:${c}" onclick="selectColor('${c}',this)"></div>`
+    ).join('');
+  }
+
+  function selectColor(c, el) {
+    selectedColor = c;
+    document.querySelectorAll('.color-swatch').forEach(s=>s.classList.remove('selected'));
+    el.classList.add('selected');
+  }
+
+  function openAddHabit() {
+    document.getElementById('add-modal').classList.add('open');
+    document.getElementById('new-habit-name').focus();
+  }
+  function closeModal() {
+    document.getElementById('add-modal').classList.remove('open');
+    document.getElementById('new-habit-name').value = '';
+    document.getElementById('new-habit-icon').value = '';
+  }
+
+  function addHabit() {
+    const name = document.getElementById('new-habit-name').value.trim();
+    const icon = document.getElementById('new-habit-icon').value.trim() || '◉';
+    if (!name) return HF.showToast('Please enter a habit name.');
+    const user = HF.getCurrentUser();
+    const habits = user.habits || [];
+    habits.push({ id: 'h_'+Date.now(), name, icon, color: selectedColor, goal: 'Daily', createdAt: new Date().toISOString() });
+    HF.saveCurrentUser({ habits });
+    closeModal();
+    HF.showToast('Habit added!', 'success');
+    init();
+  }
+
+  document.getElementById('new-habit-name').addEventListener('keydown', e => { if(e.key==='Enter') addHabit(); });
+  document.getElementById('add-modal').addEventListener('click', e => { if(e.target===e.currentTarget) closeModal(); });
+
+  init();
+</script>
+</body>
+</html>

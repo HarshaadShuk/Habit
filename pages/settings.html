@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Settings — HabitFlow</title>
+<link rel="stylesheet" href="../css/main.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">HabitFlow</div>
+    <div class="sidebar-section">Menu</div>
+    <a href="dashboard.html" class="sidebar-link"><span class="link-icon">◉</span> Dashboard</a>
+    <a href="habits.html" class="sidebar-link"><span class="link-icon">◈</span> My Habits</a>
+    <a href="annual.html" class="sidebar-link"><span class="link-icon">▦</span> Annual View</a>
+    <a href="stats.html" class="sidebar-link"><span class="link-icon">⚡</span> Statistics</a>
+    <a href="social.html" class="sidebar-link"><span class="link-icon">◎</span> Share</a>
+    <div class="sidebar-bottom">
+      <div class="user-chip">
+        <div class="avatar" id="sidebar-avatar">?</div>
+        <div><div class="user-name" id="sidebar-name">…</div></div>
+      </div>
+      <button class="btn-ghost" style="width:100%;margin-top:10px;justify-content:center;font-size:12px" onclick="HF.logout()">Sign out</button>
+    </div>
+  </aside>
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Settings</div>
+        <div class="page-sub">Manage your account</div>
+      </div>
+    </div>
+
+    <div style="max-width:520px">
+      <div class="card" style="margin-bottom:16px">
+        <div style="font-size:15px;font-weight:600;margin-bottom:16px">Profile</div>
+        <div class="form-group">
+          <label class="form-label">Full name</label>
+          <input type="text" id="set-name">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input type="email" id="set-email">
+        </div>
+        <button class="btn-primary" onclick="saveProfile()">Save changes</button>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div style="font-size:15px;font-weight:600;margin-bottom:16px">Change password</div>
+        <div class="form-group">
+          <label class="form-label">Current password</label>
+          <input type="password" id="cur-pw" placeholder="••••••••">
+        </div>
+        <div class="form-group">
+          <label class="form-label">New password</label>
+          <input type="password" id="new-pw" placeholder="At least 6 characters">
+        </div>
+        <button class="btn-primary" onclick="changePassword()">Update password</button>
+      </div>
+
+      <div class="card" style="border-color:#e05c5c30">
+        <div style="font-size:15px;font-weight:600;margin-bottom:6px;color:var(--danger)">Danger zone</div>
+        <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">This will permanently delete your account and all habit data.</div>
+        <button class="btn-danger" onclick="deleteAccount()">Delete my account</button>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="../js/auth.js"></script>
+<script>
+  if (!HF.requireAuth()) throw new Error();
+
+  function init() {
+    const user = HF.getCurrentUser();
+    const initials = user.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+    document.getElementById('sidebar-avatar').textContent = initials;
+    document.getElementById('sidebar-name').textContent = user.name;
+    document.getElementById('set-name').value = user.name;
+    document.getElementById('set-email').value = user.email;
+  }
+
+  function saveProfile() {
+    const name = document.getElementById('set-name').value.trim();
+    const email = document.getElementById('set-email').value.trim();
+    if (!name || !email) return HF.showToast('Please fill all fields.');
+    HF.saveCurrentUser({ name, email });
+    HF.showToast('Profile updated!', 'success');
+    init();
+  }
+
+  function changePassword() {
+    const cur = document.getElementById('cur-pw').value;
+    const nw = document.getElementById('new-pw').value;
+    const user = HF.getCurrentUser();
+    if (user.password !== btoa(cur)) return HF.showToast('Current password is incorrect.');
+    if (nw.length < 6) return HF.showToast('New password must be at least 6 characters.');
+    HF.saveCurrentUser({ password: btoa(nw) });
+    HF.showToast('Password updated!', 'success');
+    document.getElementById('cur-pw').value = '';
+    document.getElementById('new-pw').value = '';
+  }
+
+  function deleteAccount() {
+    if (!confirm('Are you absolutely sure? This cannot be undone.')) return;
+    const users = HF.getUsers();
+    const id = localStorage.getItem('hf_session');
+    delete users[id];
+    localStorage.setItem('hf_users', JSON.stringify(users));
+    HF.logout();
+  }
+
+  init();
+</script>
+</body>
+</html>

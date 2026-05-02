@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Annual View — HabitFlow</title>
+<link rel="stylesheet" href="../css/main.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">HabitFlow</div>
+    <div class="sidebar-section">Menu</div>
+    <a href="dashboard.html" class="sidebar-link"><span class="link-icon">◉</span> Dashboard</a>
+    <a href="habits.html" class="sidebar-link"><span class="link-icon">◈</span> My Habits</a>
+    <a href="annual.html" class="sidebar-link active"><span class="link-icon">▦</span> Annual View</a>
+    <a href="stats.html" class="sidebar-link"><span class="link-icon">⚡</span> Statistics</a>
+    <a href="social.html" class="sidebar-link"><span class="link-icon">◎</span> Share</a>
+    <div class="sidebar-bottom">
+      <div class="user-chip">
+        <div class="avatar" id="sidebar-avatar">?</div>
+        <div><div class="user-name" id="sidebar-name">…</div></div>
+      </div>
+      <button class="btn-ghost" style="width:100%;margin-top:10px;justify-content:center;font-size:12px" onclick="HF.logout()">Sign out</button>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Annual view</div>
+        <div class="page-sub" id="year-label">Loading…</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="year-select" style="width:auto;padding:8px 12px" onchange="render()"></select>
+        <select id="habit-select" style="width:auto;padding:8px 12px;max-width:200px" onchange="render()"></select>
+      </div>
+    </div>
+
+    <div class="heatmap-wrap" id="annual-heatmap" style="overflow-x:auto">
+      <div style="color:var(--text-muted);font-size:13px">Loading…</div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:24px" id="annual-stats"></div>
+
+    <div style="margin-top:28px">
+      <div style="font-size:15px;font-weight:600;margin-bottom:16px">Monthly breakdown</div>
+      <div id="monthly-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px"></div>
+    </div>
+  </main>
+</div>
+
+<script src="../js/auth.js"></script>
+<script>
+  if (!HF.requireAuth()) throw new Error();
+
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const DAYS_SHORT = ['M','T','W','T','F','S','S'];
+
+  function init() {
+    const user = HF.getCurrentUser();
+    const initials = user.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+    document.getElementById('sidebar-avatar').textContent = initials;
+    document.getElementById('sidebar-name').textContent = user.name;
+
+    const yearSel = document.getElementById('year-select');
+    const curYear = new Date().getFullYear();
+    for (let y = curYear; y >= curYear - 3; y--) {
+      const opt = document.createElement('option');
+      opt.value = y; opt.textContent = y;
+      yearSel.appendChild(opt);
+    }
+
+    const habitSel = document.getElementById('habit-select');
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all'; allOpt.textContent = 'All habits combined';
+    habitSel.appendChild(allOpt);
+    (user.habits||[]).forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h.id; opt.textContent = `${h.icon||''} ${h.name}`;
+      habitSel.appendChild(opt);
+    });
+
+    render();
+  }
+
+  function render() {
+    const user = HF.getCurrentUser();
+    const year = parseInt(document.getElementById('year-select').value);
+    const habitId = document.getElementById('habit-select').value;
+    const habits = user.habits || [];
+
+    document.getElementById('year-label').textContent = `Full year overview · ${year}`;
+
+    const startDate = new Date(year, 0, 1);
+    const endDate = new Date(year, 11, 31);
+    const startDow = startDate.getDay() === 0 ? 6 : startDate.getDay() - 1;
+
+    const cells = [];
+    for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate()+1)) {
+      const ds = HF.dateStr(new Date(d));
+      let done, total;
+      if (habitId === 'all') {
+        done = habits.filter(h => HF.isChecked(user, h.id, ds)).length;
+        total = habits.length;
+      } else {
+        done = HF.isChecked(user, habitId, ds) ? 1 : 0;
+        total = 1;
+      }
+      const level = total === 0 ? 0 : done === 0 ? 0 : done < total * 0.25 ? 1 : done < total * 0.5 ? 2 : done < total ? 3 : 4;
+      cells.push({ ds, done, total, level, month: new Date(d).getMonth(), date: new Date(d) });
+    }
+
+    const totalCells = startDow + cells.length;
+    const totalWeeks = Math.ceil(totalCells / 7);
+
+    const color = habitId !== 'all' ? (habits.find(h=>h.id===habitId)?.color || '#5dcaa5') : '#5dcaa5';
+
+    let monthPositions = {};
+    cells.forEach((cell, i) => {
+      const weekIdx = Math.floor((startDow + i) / 7);
+      if (!monthPositions[cell.month] || weekIdx < monthPositions[cell.month]) {
+        monthPositions[cell.month] = weekIdx;
+      }
+    });
+
+    const monthLabelsHtml = Object.entries(monthPositions).map(([m, wk]) =>
+      `<div style="position:absolute;left:${wk*14}px;font-size:10px;color:var(--text-muted)">${MONTHS[m]}</div>`
+    ).join('');
+
+    const dayLabelsHtml = DAYS_SHORT.map((d,i) =>
+      `<div style="height:12px;line-height:12px;font-size:10px;color:var(--text-muted);text-align:right;padding-right:4px">${i%2===0?d:''}</div>`
+    ).join('');
+
+    const gridCells = [];
+    for (let i = 0; i < startDow; i++) gridCells.push(`<div style="width:12px;height:12px"></div>`);
+    cells.forEach(cell => {
+      const bg = cell.level === 0 ? 'var(--bg-elevated)'
+        : cell.level === 1 ? color+'30'
+        : cell.level === 2 ? color+'60'
+        : cell.level === 3 ? color+'90'
+        : color;
+      gridCells.push(`<div style="width:12px;height:12px;border-radius:2px;background:${bg};cursor:pointer;transition:transform .1s" title="${cell.ds}: ${cell.done}/${cell.total}" onmouseover="this.style.transform='scale(1.4)'" onmouseout="this.style.transform=''"></div>`);
+    });
+
+    document.getElementById('annual-heatmap').innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div style="font-size:14px;font-weight:600">${year} heatmap</div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text-muted)">
+          Less
+          ${[0,1,2,3,4].map(l=>`<div style="width:12px;height:12px;border-radius:2px;background:${l===0?'var(--bg-elevated)':l===1?color+'30':l===2?color+'60':l===3?color+'90':color}"></div>`).join('')}
+          More
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:8px">
+        <div style="display:grid;grid-template-rows:repeat(7,12px);gap:2px;padding-top:18px">
+          ${dayLabelsHtml}
+        </div>
+        <div style="position:relative;flex:1">
+          <div style="position:relative;height:18px;margin-bottom:4px">${monthLabelsHtml}</div>
+          <div style="display:grid;grid-template-rows:repeat(7,12px);grid-auto-flow:column;gap:2px;width:${totalWeeks*14}px">
+            ${gridCells.join('')}
+          </div>
+        </div>
+      </div>`;
+
+    const doneDays = cells.filter(c=>c.done>0).length;
+    const perfectDays = cells.filter(c=>c.total>0&&c.done===c.total).length;
+    const totalDone = cells.reduce((a,c)=>a+c.done,0);
+    const totalPossible = cells.reduce((a,c)=>a+c.total,0);
+    const rate = totalPossible > 0 ? Math.round(totalDone/totalPossible*100) : 0;
+
+    let streak = 0, maxStreak = 0, cur = 0;
+    cells.forEach(c => {
+      if (c.total > 0 && c.done === c.total) { cur++; if(cur>maxStreak) maxStreak=cur; }
+      else cur = 0;
+    });
+
+    document.getElementById('annual-stats').innerHTML = `
+      <div class="stat-card"><div class="label">Active days</div><div class="value accent">${doneDays}</div><div class="sub">days with at least 1 habit done</div></div>
+      <div class="stat-card"><div class="label">Perfect days</div><div class="value">${perfectDays}</div><div class="sub">all habits completed</div></div>
+      <div class="stat-card"><div class="label">Completion rate</div><div class="value warning">${rate}%</div><div class="sub">for ${year}</div></div>`;
+
+    const monthlyHtml = MONTHS.map((name, mi) => {
+      const mCells = cells.filter(c=>c.month===mi);
+      const mDone = mCells.reduce((a,c)=>a+c.done,0);
+      const mPoss = mCells.reduce((a,c)=>a+c.total,0);
+      const mRate = mPoss > 0 ? Math.round(mDone/mPoss*100) : 0;
+      return `<div class="card" style="padding:14px 16px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:8px">${name}</div>
+        <div style="font-size:22px;font-weight:700;color:${mRate>=80?'var(--accent)':mRate>=50?'var(--warning)':'var(--text-secondary)'}">${mRate}%</div>
+        <div class="progress-bar" style="margin-top:8px"><div class="progress-fill" style="width:${mRate}%;background:${mRate>=80?'var(--accent)':mRate>=50?'var(--warning)':'var(--text-muted)'}"></div></div>
+      </div>`;
+    }).join('');
+    document.getElementById('monthly-grid').innerHTML = monthlyHtml;
+  }
+
+  init();
+</script>
+</body>
+</html>

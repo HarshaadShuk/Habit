@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create account — HabitFlow</title>
+<link rel="stylesheet" href="../css/main.css">
+<link rel="stylesheet" href="../css/auth.css">
+</head>
+<body>
+<div class="auth-page-wrap">
+  <div class="auth-card">
+    <div class="auth-logo">HabitFlow</div>
+    <h1 class="auth-title">Create your account</h1>
+    <p class="auth-sub">Start building habits that stick.</p>
+
+    <div class="error-msg" id="error-msg"></div>
+
+    <div class="form-group">
+      <label class="form-label">Full name</label>
+      <input type="text" id="name" placeholder="Alex Johnson" autocomplete="name">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Email</label>
+      <input type="email" id="email" placeholder="you@example.com" autocomplete="email">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Password</label>
+      <input type="password" id="password" placeholder="At least 6 characters" autocomplete="new-password">
+    </div>
+
+    <button class="btn-primary" style="width:100%;justify-content:center;margin-top:8px" onclick="doSignup()">
+      Create account — it's free
+    </button>
+
+    <div class="auth-footer" style="margin-top:16px">
+      Already have an account? <a href="login.html">Sign in</a>
+    </div>
+  </div>
+</div>
+
+<script src="../js/auth.js"></script>
+<script>
+  if (HF.getCurrentUser()) window.location.href = 'dashboard.html';
+
+  function showError(msg) {
+    const el = document.getElementById('error-msg');
+    el.textContent = msg; el.classList.add('show');
+  }
+
+  function doSignup() {
+    const name = document.getElementById('name').value.trim();
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    if (!name || !email || !password) return showError('Please fill in all fields.');
+    if (password.length < 6) return showError('Password must be at least 6 characters.');
+    if (!email.includes('@')) return showError('Please enter a valid email.');
+    const res = HF.signup(name, email, password);
+    if (!res.ok) return showError(res.msg);
+    window.location.href = 'dashboard.html';
+  }
+
+  document.getElementById('password').addEventListener('keydown', e => {
+    if (e.key === 'Enter') doSignup();
+  });
+</script>
+</body>
+</html>

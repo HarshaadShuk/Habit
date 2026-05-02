@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Habits — HabitFlow</title>
+<link rel="stylesheet" href="../css/main.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">HabitFlow</div>
+    <div class="sidebar-section">Menu</div>
+    <a href="dashboard.html" class="sidebar-link"><span class="link-icon">◉</span> Dashboard</a>
+    <a href="habits.html" class="sidebar-link active"><span class="link-icon">◈</span> My Habits</a>
+    <a href="annual.html" class="sidebar-link"><span class="link-icon">▦</span> Annual View</a>
+    <a href="stats.html" class="sidebar-link"><span class="link-icon">⚡</span> Statistics</a>
+    <a href="social.html" class="sidebar-link"><span class="link-icon">◎</span> Share</a>
+    <div class="sidebar-bottom">
+      <div class="user-chip">
+        <div class="avatar" id="sidebar-avatar">?</div>
+        <div><div class="user-name" id="sidebar-name">…</div></div>
+      </div>
+      <button class="btn-ghost" style="width:100%;margin-top:10px;justify-content:center;font-size:12px" onclick="HF.logout()">Sign out</button>
+    </div>
+  </aside>
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <div class="page-title">My Habits</div>
+        <div class="page-sub">Manage, edit, and reorder your habits</div>
+      </div>
+      <button class="btn-primary" onclick="openAdd()">+ Add habit</button>
+    </div>
+    <div id="habits-list"></div>
+  </main>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-title" id="modal-title">Add habit</div>
+    <div class="modal-sub" id="modal-sub">Track a new behavior you want to build.</div>
+    <div class="form-group">
+      <label class="form-label">Habit name</label>
+      <input type="text" id="habit-name" placeholder="e.g. Morning run, Read 30 mins…">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Emoji icon</label>
+      <input type="text" id="habit-icon" placeholder="🏃" maxlength="4" style="width:80px">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Color</label>
+      <div class="color-picker-row" id="color-picker"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" id="modal-save-btn" onclick="saveHabit()">Add habit</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/auth.js"></script>
+<script>
+  if (!HF.requireAuth()) throw new Error();
+  let selectedColor = HF.COLORS[0];
+  let editingId = null;
+
+  function init() {
+    const user = HF.getCurrentUser();
+    const initials = user.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+    document.getElementById('sidebar-avatar').textContent = initials;
+    document.getElementById('sidebar-name').textContent = user.name;
+    render();
+  }
+
+  function render() {
+    const user = HF.getCurrentUser();
+    const habits = user.habits || [];
+    const container = document.getElementById('habits-list');
+
+    if (!habits.length) {
+      container.innerHTML = '<div style="text-align:center;padding:60px;color:var(--text-muted);font-size:14px">No habits yet. Add your first one!</div>';
+      return;
+    }
+
+    container.innerHTML = habits.map((h, i) => `
+      <div class="habit-row" style="margin-bottom:10px">
+        <div class="habit-color-dot" style="background:${h.color}"></div>
+        <div style="font-size:22px;width:30px;text-align:center">${h.icon||'◉'}</div>
+        <div class="habit-info">
+          <div class="habit-name">${h.name}</div>
+          <div class="habit-meta">Streak: ${HF.getStreak(user,h.id)}d · 30d rate: ${HF.getCompletionRate(user,h.id,30)}%</div>
+        </div>
+        <button class="btn-ghost" style="font-size:12px;padding:6px 12px" onclick="openEdit('${h.id}')">Edit</button>
+        <button class="btn-danger" onclick="deleteHabit('${h.id}')">Delete</button>
+      </div>`).join('');
+  }
+
+  function buildColorPicker() {
+    document.getElementById('color-picker').innerHTML = HF.COLORS.map(c =>
+      `<div class="color-swatch${c===selectedColor?' selected':''}" style="background:${c}" onclick="selectColor('${c}',this)"></div>`
+    ).join('');
+  }
+
+  function selectColor(c, el) {
+    selectedColor = c;
+    document.querySelectorAll('.color-swatch').forEach(s=>s.classList.remove('selected'));
+    el.classList.add('selected');
+  }
+
+  function openAdd() {
+    editingId = null;
+    selectedColor = HF.COLORS[0];
+    document.getElementById('modal-title').textContent = 'Add habit';
+    document.getElementById('modal-sub').textContent = 'Track a new behavior you want to build.';
+    document.getElementById('modal-save-btn').textContent = 'Add habit';
+    document.getElementById('habit-name').value = '';
+    document.getElementById('habit-icon').value = '';
+    buildColorPicker();
+    document.getElementById('modal').classList.add('open');
+    document.getElementById('habit-name').focus();
+  }
+
+  function openEdit(id) {
+    const user = HF.getCurrentUser();
+    const h = (user.habits||[]).find(h=>h.id===id);
+    if (!h) return;
+    editingId = id;
+    selectedColor = h.color;
+    document.getElementById('modal-title').textContent = 'Edit habit';
+    document.getElementById('modal-sub').textContent = 'Update your habit details.';
+    document.getElementById('modal-save-btn').textContent = 'Save changes';
+    document.getElementById('habit-name').value = h.name;
+    document.getElementById('habit-icon').value = h.icon || '';
+    buildColorPicker();
+    document.getElementById('modal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('modal').classList.remove('open');
+    editingId = null;
+  }
+
+  function saveHabit() {
+    const name = document.getElementById('habit-name').value.trim();
+    const icon = document.getElementById('habit-icon').value.trim() || '◉';
+    if (!name) return HF.showToast('Please enter a habit name.');
+    const user = HF.getCurrentUser();
+    let habits = user.habits || [];
+    if (editingId) {
+      habits = habits.map(h => h.id === editingId ? {...h, name, icon, color: selectedColor} : h);
+      HF.showToast('Habit updated!', 'success');
+    } else {
+      habits.push({ id: 'h_'+Date.now(), name, icon, color: selectedColor, goal: 'Daily', createdAt: new Date().toISOString() });
+      HF.showToast('Habit added!', 'success');
+    }
+    HF.saveCurrentUser({ habits });
+    closeModal();
+    render();
+  }
+
+  function deleteHabit(id) {
+    if (!confirm('Delete this habit? Your check-in history will be lost.')) return;
+    const user = HF.getCurrentUser();
+    const habits = (user.habits||[]).filter(h=>h.id!==id);
+    HF.saveCurrentUser({ habits });
+    HF.showToast('Habit deleted.');
+    render();
+  }
+
+  document.getElementById('modal').addEventListener('click', e => { if(e.target===e.currentTarget) closeModal(); });
+  init();
+</script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Share — HabitFlow</title>
+<link rel="stylesheet" href="../css/main.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">HabitFlow</div>
+    <div class="sidebar-section">Menu</div>
+    <a href="dashboard.html" class="sidebar-link"><span class="link-icon">◉</span> Dashboard</a>
+    <a href="habits.html" class="sidebar-link"><span class="link-icon">◈</span> My Habits</a>
+    <a href="annual.html" class="sidebar-link"><span class="link-icon">▦</span> Annual View</a>
+    <a href="stats.html" class="sidebar-link"><span class="link-icon">⚡</span> Statistics</a>
+    <a href="social.html" class="sidebar-link active"><span class="link-icon">◎</span> Share</a>
+    <div class="sidebar-bottom">
+      <div class="user-chip">
+        <div class="avatar" id="sidebar-avatar">?</div>
+        <div><div class="user-name" id="sidebar-name">…</div></div>
+      </div>
+      <button class="btn-ghost" style="width:100%;margin-top:10px;justify-content:center;font-size:12px" onclick="HF.logout()">Sign out</button>
+    </div>
+  </aside>
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Share your progress</div>
+        <div class="page-sub">Inspire friends and stay accountable</div>
+      </div>
+    </div>
+
+    <!-- Public profile toggle -->
+    <div class="card" style="margin-bottom:20px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px">
+        <div>
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px">Public profile</div>
+          <div style="font-size:13px;color:var(--text-secondary)">Let anyone with the link see your habits and streaks.</div>
+        </div>
+        <label style="position:relative;display:inline-block;width:44px;height:24px;cursor:pointer">
+          <input type="checkbox" id="public-toggle" style="opacity:0;width:0;height:0" onchange="togglePublic()">
+          <span id="toggle-track" style="position:absolute;inset:0;border-radius:24px;background:var(--bg-elevated);border:1px solid var(--border);transition:.2s">
+            <span id="toggle-thumb" style="position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--text-muted);transition:.2s"></span>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Share link -->
+    <div class="share-card" id="share-section" style="display:none">
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">Your share link</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-bottom:4px">Share this link with friends to show your habit progress.</div>
+      <div class="share-url">
+        <span id="share-url-text">–</span>
+        <button class="copy-btn" onclick="copyLink()">Copy</button>
+      </div>
+    </div>
+
+    <!-- Profile preview -->
+    <div id="profile-preview" style="display:none">
+      <div style="font-size:15px;font-weight:600;margin-bottom:14px">Preview — how others see your profile</div>
+      <div class="card" style="max-width:480px">
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:20px">
+          <div class="avatar lg" id="prev-avatar">?</div>
+          <div>
+            <div style="font-size:18px;font-weight:700" id="prev-name">–</div>
+            <div style="font-size:13px;color:var(--text-secondary)" id="prev-joined">–</div>
+          </div>
+        </div>
+        <div id="prev-habits"></div>
+        <div class="divider"></div>
+        <div style="font-size:12px;color:var(--text-muted);text-align:center">Powered by HabitFlow</div>
+      </div>
+    </div>
+
+    <!-- Friends -->
+    <div style="margin-top:32px">
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">Find a friend's profile</div>
+      <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">Enter a HabitFlow share link to view someone's public profile.</div>
+      <div style="display:flex;gap:10px;max-width:420px">
+        <input type="text" id="friend-slug" placeholder="Paste share link or username…" style="flex:1">
+        <button class="btn-primary" onclick="loadFriend()">View</button>
+      </div>
+      <div id="friend-profile" style="margin-top:20px"></div>
+    </div>
+  </main>
+</div>
+
+<script src="../js/auth.js"></script>
+<script>
+  if (!HF.requireAuth()) throw new Error();
+
+  function init() {
+    const user = HF.getCurrentUser();
+    const initials = user.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+    document.getElementById('sidebar-avatar').textContent = initials;
+    document.getElementById('sidebar-name').textContent = user.name;
+
+    const isPublic = user.public !== false;
+    const toggle = document.getElementById('public-toggle');
+    toggle.checked = isPublic;
+    updateToggleUI(isPublic);
+
+    const slug = user.shareSlug || user.id;
+    const url = `${location.origin}${location.pathname.replace('social.html','')}profile.html?u=${slug}`;
+    document.getElementById('share-url-text').textContent = url;
+
+    if (isPublic) {
+      document.getElementById('share-section').style.display = 'block';
+      document.getElementById('profile-preview').style.display = 'block';
+      renderPreview(user);
+    }
+  }
+
+  function togglePublic() {
+    const checked = document.getElementById('public-toggle').checked;
+    HF.saveCurrentUser({ public: checked });
+    updateToggleUI(checked);
+    document.getElementById('share-section').style.display = checked ? 'block' : 'none';
+    document.getElementById('profile-preview').style.display = checked ? 'block' : 'none';
+    if (checked) renderPreview(HF.getCurrentUser());
+    HF.showToast(checked ? 'Profile is now public' : 'Profile set to private', 'success');
+  }
+
+  function updateToggleUI(on) {
+    const track = document.getElementById('toggle-track');
+    const thumb = document.getElementById('toggle-thumb');
+    track.style.background = on ? 'var(--accent)' : 'var(--bg-elevated)';
+    track.style.borderColor = on ? 'var(--accent)' : 'var(--border)';
+    thumb.style.left = on ? '24px' : '3px';
+    thumb.style.background = on ? '#0a1a14' : 'var(--text-muted)';
+  }
+
+  function renderPreview(user) {
+    const initials = user.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+    document.getElementById('prev-avatar').textContent = initials;
+    document.getElementById('prev-name').textContent = user.name;
+    document.getElementById('prev-joined').textContent = 'Member since ' + new Date(user.createdAt).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+
+    const habits = user.habits || [];
+    document.getElementById('prev-habits').innerHTML = habits.map(h => {
+      const streak = HF.getStreak(user, h.id);
+      const rate = HF.getCompletionRate(user, h.id, 30);
+      return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">
+        <div style="font-size:20px">${h.icon||'◉'}</div>
+        <div style="flex:1">
+          <div style="font-size:14px;font-weight:500">${h.name}</div>
+          <div class="progress-bar" style="margin-top:5px"><div class="progress-fill" style="width:${rate}%;background:${h.color}"></div></div>
+        </div>
+        <div style="font-size:13px;color:var(--warning);font-weight:600">${streak>0?'🔥'+streak+'d':''}</div>
+        <div style="font-size:13px;color:var(--text-secondary);min-width:36px;text-align:right">${rate}%</div>
+      </div>`;
+    }).join('') || '<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:20px">No habits yet.</div>';
+  }
+
+  function copyLink() {
+    const url = document.getElementById('share-url-text').textContent;
+    navigator.clipboard.writeText(url).then(() => HF.showToast('Link copied!', 'success'));
+  }
+
+  function loadFriend() {
+    const input = document.getElementById('friend-slug').value.trim();
+    if (!input) return;
+    const slug = input.includes('?u=') ? input.split('?u=')[1] : input;
+    const users = HF.getUsers();
+    const user = Object.values(users).find(u => u.shareSlug === slug || u.id === slug);
+
+    if (!user || user.public === false) {
+      document.getElementById('friend-profile').innerHTML = '<div style="color:var(--danger);font-size:13px">Profile not found or is private.</div>';
+      return;
+    }
+
+    const initials = user.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+    const habits = user.habits || [];
+    document.getElementById('friend-profile').innerHTML = `
+      <div class="card" style="max-width:480px">
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:20px">
+          <div class="avatar lg">${initials}</div>
+          <div>
+            <div style="font-size:18px;font-weight:700">${user.name}</div>
+            <div style="font-size:13px;color:var(--text-secondary)">${habits.length} habits tracked</div>
+          </div>
+        </div>
+        ${habits.map(h => {
+          const streak = HF.getStreak(user, h.id);
+          const rate = HF.getCompletionRate(user, h.id, 30);
+          return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">
+            <div style="font-size:20px">${h.icon||'◉'}</div>
+            <div style="flex:1">
+              <div style="font-size:14px;font-weight:500">${h.name}</div>
+              <div class="progress-bar" style="margin-top:5px"><div class="progress-fill" style="width:${rate}%;background:${h.color}"></div></div>
+            </div>
+            <div style="font-size:13px;color:var(--warning);font-weight:600">${streak>0?'🔥'+streak+'d':''}</div>
+            <div style="font-size:13px;color:var(--text-secondary);min-width:36px;text-align:right">${rate}%</div>
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  init();
+</script>
+</body>
+</html>

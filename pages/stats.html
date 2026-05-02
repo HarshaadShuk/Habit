@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Statistics — HabitFlow</title>
+<link rel="stylesheet" href="../css/main.css">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo">HabitFlow</div>
+    <div class="sidebar-section">Menu</div>
+    <a href="dashboard.html" class="sidebar-link"><span class="link-icon">◉</span> Dashboard</a>
+    <a href="habits.html" class="sidebar-link"><span class="link-icon">◈</span> My Habits</a>
+    <a href="annual.html" class="sidebar-link"><span class="link-icon">▦</span> Annual View</a>
+    <a href="stats.html" class="sidebar-link active"><span class="link-icon">⚡</span> Statistics</a>
+    <a href="social.html" class="sidebar-link"><span class="link-icon">◎</span> Share</a>
+    <div class="sidebar-bottom">
+      <div class="user-chip">
+        <div class="avatar" id="sidebar-avatar">?</div>
+        <div><div class="user-name" id="sidebar-name">…</div></div>
+      </div>
+      <button class="btn-ghost" style="width:100%;margin-top:10px;justify-content:center;font-size:12px" onclick="HF.logout()">Sign out</button>
+    </div>
+  </aside>
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Statistics</div>
+        <div class="page-sub">Detailed breakdown of every habit</div>
+      </div>
+      <div class="tabs" style="margin-bottom:0;width:auto">
+        <div class="tab active" onclick="setRange(7,this)">7d</div>
+        <div class="tab" onclick="setRange(30,this)">30d</div>
+        <div class="tab" onclick="setRange(90,this)">90d</div>
+        <div class="tab" onclick="setRange(365,this)">1y</div>
+      </div>
+    </div>
+
+    <div class="stats-row" id="overview-stats"></div>
+    <div id="habit-cards"></div>
+  </main>
+</div>
+<script src="../js/auth.js"></script>
+<script>
+  if (!HF.requireAuth()) throw new Error();
+  let range = 7;
+
+  function init() {
+    const user = HF.getCurrentUser();
+    const initials = user.name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+    document.getElementById('sidebar-avatar').textContent = initials;
+    document.getElementById('sidebar-name').textContent = user.name;
+    render();
+  }
+
+  function setRange(r, el) {
+    range = r;
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    render();
+  }
+
+  function render() {
+    const user = HF.getCurrentUser();
+    const habits = user.habits || [];
+
+    const dates = [];
+    for (let i = range - 1; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      dates.push(HF.dateStr(d));
+    }
+
+    let totalDone = 0, totalPossible = habits.length * range;
+    let bestStreak = 0, bestStreakHabit = '–';
+    habits.forEach(h => {
+      const done = dates.filter(ds => HF.isChecked(user, h.id, ds)).length;
+      totalDone += done;
+      const s = HF.getStreak(user, h.id);
+      if (s > bestStreak) { bestStreak = s; bestStreakHabit = h.name; }
+    });
+    const overallRate = totalPossible > 0 ? Math.round(totalDone / totalPossible * 100) : 0;
+    const perfectDays = dates.filter(ds => habits.length > 0 && habits.every(h => HF.isChecked(user, h.id, ds))).length;
+
+    document.getElementById('overview-stats').innerHTML = `
+      <div class="stat-card"><div class="label">Overall rate</div><div class="value accent">${overallRate}%</div><div class="sub">last ${range} days</div></div>
+      <div class="stat-card"><div class="label">Best streak</div><div class="value warning">${bestStreak}d</div><div class="sub">${bestStreakHabit}</div></div>
+      <div class="stat-card"><div class="label">Perfect days</div><div class="value">${perfectDays}</div><div class="sub">all habits done</div></div>
+      <div class="stat-card"><div class="label">Total check-ins</div><div class="value">${totalDone}</div><div class="sub">out of ${totalPossible} possible</div></div>`;
+
+    if (!habits.length) {
+      document.getElementById('habit-cards').innerHTML = '<div style="text-align:center;padding:60px;color:var(--text-muted)">No habits to show. <a href="dashboard.html" style="color:var(--accent)">Add some →</a></div>';
+      return;
+    }
+
+    document.getElementById('habit-cards').innerHTML = habits.map(h => {
+      const doneDates = dates.filter(ds => HF.isChecked(user, h.id, ds));
+      const done = doneDates.length;
+      const rate = Math.round(done / range * 100);
+      const streak = HF.getStreak(user, h.id);
+      const longest = HF.getLongestStreak(user, h.id);
+
+      const barCells = dates.map(ds => {
+        const checked = HF.isChecked(user, h.id, ds);
+        return `<div style="flex:1;height:28px;border-radius:3px;background:${checked ? h.color : 'var(--bg-elevated)'};min-width:4px" title="${ds}"></div>`;
+      }).join('');
+
+      return `
+        <div class="card" style="margin-bottom:14px">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
+            <div style="font-size:24px">${h.icon||'◉'}</div>
+            <div style="flex:1">
+              <div style="font-size:15px;font-weight:600">${h.name}</div>
+              <div style="font-size:12px;color:var(--text-secondary)">Daily · ${rate}% last ${range}d</div>
+            </div>
+            <div style="text-align:right">
+              <div style="font-size:22px;font-weight:700;color:${h.color}">${rate}%</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:2px;margin-bottom:12px">${barCells}</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+            <div style="background:var(--bg-elevated);border-radius:8px;padding:10px 12px">
+              <div style="font-size:10px;color:var(--text-muted);margin-bottom:3px">Done</div>
+              <div style="font-size:18px;font-weight:700">${done}/${range}</div>
+            </div>
+            <div style="background:var(--bg-elevated);border-radius:8px;padding:10px 12px">
+              <div style="font-size:10px;color:var(--text-muted);margin-bottom:3px">Streak</div>
+              <div style="font-size:18px;font-weight:700;color:var(--warning)">${streak}🔥</div>
+            </div>
+            <div style="background:var(--bg-elevated);border-radius:8px;padding:10px 12px">
+              <div style="font-size:10px;color:var(--text-muted);margin-bottom:3px">Longest</div>
+              <div style="font-size:18px;font-weight:700">${longest}d</div>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  init();
+</script>
+</body>
+</html>
